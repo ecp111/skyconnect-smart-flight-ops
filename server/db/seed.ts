@@ -1,5 +1,6 @@
 import type { DB } from "./index.js";
 import { miamiLocal, addMinutes, SIM_DAY } from "../core.js";
+import { seedUsers } from "../gateway/auth.js";
 
 /**
  * Seed data for the Miami pilot day. All people are fictional.
@@ -158,4 +159,7 @@ export function seed(db: DB) {
   const insCost = db.prepare(`INSERT INTO disruption_cost VALUES (?,?,?, 'USD', ?, ?, ?)`);
   insCost.run("cost-1", "f-sc330", 775, "DENIED_BOARDING_COMPENSATION", T("08:10"), "FIN-88231");
   insCost.run("cost-2", "f-sc330", 240, "MEAL_VOUCHERS", T("08:10"), "FIN-88232");
+
+  // Demo sign-in accounts (passwords stored as salted hashes)
+  seedUsers(db);
 }

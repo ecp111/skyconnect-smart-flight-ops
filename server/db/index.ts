@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdirSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -17,12 +17,26 @@ export type DB = InstanceType<typeof DatabaseSync>;
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Opens the transactional database and applies the schema. Defaults to in-memory. */
+/**
+ * Opens the transactional database and applies the schema.
+ * The app saves to data/skyconnect.db so records survive a restart; tests use ":memory:".
+ */
 export function openDatabase(path = ":memory:"): DB {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   db.exec(readFileSync(join(here, "schema.sql"), "utf8"));
   return db;
+}
+
+/** True when the database has no flights yet (first run or after a reset). */
+export const isEmpty = (db: DB) => (db.prepare(`SELECT COUNT(*) n FROM flight`).get() as any).n === 0;
+
+/** Close and delete a file database (used by "Reset demo"). */
+export function deleteDatabase(db: DB, path: string) {
+  db.close();
+  if (path === ":memory:") return;
+  for (const suffix of ["", "-wal", "-shm"]) rmSync(path + suffix, { force: true });
 }
 
 const depth = new WeakMap<DB, number>();

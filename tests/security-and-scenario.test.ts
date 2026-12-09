@@ -9,8 +9,9 @@ import { StormScenario } from "../server/scenario/storm.js";
 const { app, stop } = createApp({ paceMs: 0, latencyMs: 1 });
 afterAll(() => stop());
 
-const signIn = async (userId: string, mfaCode?: string) =>
-  (await request(app).post("/api/auth/login").send({ userId, mfaCode })).body.token as string;
+const PW = "SkyConnect!2026";
+const signIn = async (username: string, mfaCode?: string) =>
+  (await request(app).post("/api/auth/login").send({ username, password: PW, ...(mfaCode ? { mfaCode } : {}) })).body.token as string;
 
 describe("API gateway security (NFR-SEC-02, NFR-SEC-04)", () => {
   it("refuses requests that aren't signed in", async () => {
@@ -18,20 +19,20 @@ describe("API gateway security (NFR-SEC-02, NFR-SEC-04)", () => {
   });
 
   it("requires MFA for accounts with elevated access", async () => {
-    const res = await request(app).post("/api/auth/login").send({ userId: "u-ctrl" });
+    const res = await request(app).post("/api/auth/login").send({ username: "srivera", password: PW });
     expect(res.status).toBe(401);
     expect(res.body.error).toBe("MFA_REQUIRED");
-    expect(await signIn("u-ctrl", "246810")).toBeTruthy();
+    expect(await signIn("srivera", "246810")).toBeTruthy();
   });
 
   it("only shows each role the data it needs", async () => {
-    const pax = await signIn("u-maria");
+    const pax = await signIn("maria");
     expect((await request(app).get("/api/flights").set("Authorization", `Bearer ${pax}`)).status).toBe(403);
     const mine = await request(app).get("/api/passenger/me").set("Authorization", `Bearer ${pax}`);
     expect(mine.body.passenger.passenger_id).toBe("p-maria");
-    const crew = await signIn("u-diaz");
+    const crew = await signIn("ldiaz");
     expect((await request(app).get("/api/audit").set("Authorization", `Bearer ${crew}`)).status).toBe(403);
-    const gate = await signIn("u-gate");
+    const gate = await signIn("treed");
     expect((await request(app).post("/api/crew/assign").set("Authorization", `Bearer ${gate}`).send({})).status).toBe(403);
   });
 });

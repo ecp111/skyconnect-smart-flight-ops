@@ -32,7 +32,7 @@ function Dashboard() {
   const delay = async (flightId: string) => {
     const m = prompt("Total delay in minutes?");
     if (!m) return;
-    try { await api(`/flights/${flightId}/delay`, { delayMinutes: Number(m), cause: "OPERATIONAL" }); void reload(); }
+    try { await api(`/flights/${flightId}/delay`, { delayMinutes: m.trim(), cause: "OPERATIONAL" }); void reload(); }
     catch (e) { notify((e as Error).message, true); }
   };
   const toggleGate = async (code: string, status: string) => {

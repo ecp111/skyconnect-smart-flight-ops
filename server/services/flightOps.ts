@@ -60,6 +60,9 @@ export class FlightOpsService {
   applyStatusUpdate(u: StatusUpdate) {
     const { db, bus } = this.ctx;
     if (!TRUSTED_SOURCES.includes(u.source)) throw new AppError(400, "UNTRUSTED_SOURCE", `Source ${u.source} is not trusted`);
+    // Defense in depth: services validate too, not only the API gateway
+    if (u.delayMinutes !== undefined && (!Number.isInteger(u.delayMinutes) || u.delayMinutes < 0 || u.delayMinutes > 1440))
+      throw new AppError(400, "VALIDATION_ERROR", "Delay must be a whole number of minutes between 0 and 1440");
     return tx(db, () => {
       const f = this.getFlight(u.flightId);
       if (u.observedAt && u.observedAt < f.last_updated_at)
@@ -93,6 +96,7 @@ export class FlightOpsService {
     const { db, bus } = this.ctx;
     return tx(db, () => {
       const f = this.getFlight(p.flightId);
+      if (!/^[A-Z]\d{1,2}$/.test(p.gateCode ?? "")) throw new AppError(400, "VALIDATION_ERROR", "Gate must look like D27");
       const gate = db.prepare(`SELECT * FROM gate WHERE gate_code = ?`).get(p.gateCode) as any;
       if (!gate) throw new AppError(404, "UNKNOWN_GATE", `Unknown gate ${p.gateCode}`);
       if (gate.status !== "OPEN") throw new AppError(409, "GATE_CLOSED", `Gate ${p.gateCode} is closed`);

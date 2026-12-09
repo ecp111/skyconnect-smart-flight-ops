@@ -28,11 +28,12 @@ export function StormDemo() {
           <div className="row between" style={{ marginBottom: 12 }}>
             <h2 style={{ margin: 0 }}>Storm scenario</h2>
             <div className="row">
-              <button className="btn primary" onClick={run} disabled={sc?.running || sc?.done}>{sc?.running ? "Running…" : "Run storm scenario"}</button>
+              <button className="btn primary" onClick={run} disabled={sc?.running || sc?.done || (!sc && sim?.stormAlreadyRun)}>{sc?.running ? "Running…" : "Run storm scenario"}</button>
               <button className="btn" onClick={reset} disabled={sc?.running}>Reset demo</button>
             </div>
           </div>
-          {!sc && <p className="empty">Press <b>Run storm scenario</b>. It takes about 30 seconds and walks through all eight parts of the Failure Scenario.</p>}
+          {!sc && !sim?.stormAlreadyRun && <p className="empty">Press <b>Run storm scenario</b>. It takes about 30 seconds and walks through all eight parts of the Failure Scenario.</p>}
+          {!sc && sim?.stormAlreadyRun && <div className="banner info">The storm already happened in the saved data (the database keeps it across restarts). Press <b>Reset demo</b> to run it again.</div>}
           {sc?.error && <div className="banner bad">Scenario stopped: {sc.error}</div>}
           <div className="steps">
             {sc?.steps.map((s: any) => (

@@ -36,6 +36,10 @@ export class EventBus {
   private subs: Subscription[] = [];
   private draining: Promise<void> | null = null;
   private scheduled = false;
+  private closed = false;
+
+  /** Stop publishing (called before the database is closed, e.g. on "Reset demo"). */
+  close() { this.closed = true; }
 
   constructor(private db: DB, private clock: Clock) {}
 
@@ -69,7 +73,7 @@ export class EventBus {
   }
 
   private schedule() {
-    if (this.scheduled) return;
+    if (this.scheduled || this.closed) return;
     this.scheduled = true;
     setImmediate(() => {
       this.scheduled = false;
@@ -79,6 +83,7 @@ export class EventBus {
 
   /** Publish every unpublished event (and any events those handlers create). */
   drain(): Promise<void> {
+    if (this.closed) return Promise.resolve();
     if (this.draining) return this.draining.then(() => this.drainIfPending());
     this.draining = this.run().finally(() => { this.draining = null; });
     return this.draining;
@@ -91,6 +96,7 @@ export class EventBus {
 
   private async run() {
     for (;;) {
+      if (this.closed) return;
       const row = this.db.prepare(`SELECT * FROM operations_event WHERE published = 0
         ORDER BY recorded_at, rowid LIMIT 1`).get() as any;
       if (!row) return;

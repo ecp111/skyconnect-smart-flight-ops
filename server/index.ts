@@ -8,7 +8,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "..", "web", "dist");
 const port = Number(process.env.PORT ?? 3000);
 
-const { app } = createApp();
+// The database is saved to data/skyconnect.db so records survive a restart ("Reset demo" starts fresh).
+const { app } = createApp({ dbPath: process.env.SKYCONNECT_DB ?? join(here, "..", "data", "skyconnect.db") });
 if (existsSync(dist)) {
   app.use(express.static(dist));
   app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(join(dist, "index.html")));

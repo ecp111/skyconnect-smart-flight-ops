@@ -5,7 +5,7 @@
 PRAGMA foreign_keys = ON;
 
 -- Flight and gate operations ----------------------------------------------------------
-CREATE TABLE flight (
+CREATE TABLE IF NOT EXISTS flight (
   flight_id            TEXT PRIMARY KEY,
   flight_number        TEXT NOT NULL,
   origin               TEXT NOT NULL,
@@ -27,7 +27,7 @@ CREATE TABLE flight (
   source               TEXT NOT NULL
 );
 
-CREATE TABLE gate (
+CREATE TABLE IF NOT EXISTS gate (
   gate_id       TEXT PRIMARY KEY,
   airport_code  TEXT NOT NULL,
   terminal      TEXT NOT NULL,
@@ -35,7 +35,7 @@ CREATE TABLE gate (
   status        TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','CLOSED'))
 );
 
-CREATE TABLE gate_assignment (
+CREATE TABLE IF NOT EXISTS gate_assignment (
   gate_assignment_id  TEXT PRIMARY KEY,
   flight_id           TEXT NOT NULL REFERENCES flight(flight_id),
   gate_id             TEXT NOT NULL REFERENCES gate(gate_id),
@@ -44,10 +44,10 @@ CREATE TABLE gate_assignment (
   active              INTEGER NOT NULL DEFAULT 1,
   version             INTEGER NOT NULL DEFAULT 1
 );
-CREATE INDEX idx_gate_assignment_flight ON gate_assignment(flight_id, active);
+CREATE INDEX IF NOT EXISTS idx_gate_assignment_flight ON gate_assignment(flight_id, active);
 
 -- Crew management and compliance ------------------------------------------------------
-CREATE TABLE crew_member (
+CREATE TABLE IF NOT EXISTS crew_member (
   crew_id         TEXT PRIMARY KEY,
   employee_id     TEXT NOT NULL UNIQUE,
   name            TEXT NOT NULL,
@@ -59,7 +59,7 @@ CREATE TABLE crew_member (
 );
 
 -- Earlier duty periods (yesterday and the past week) used for rest and cumulative checks.
-CREATE TABLE duty_history (
+CREATE TABLE IF NOT EXISTS duty_history (
   duty_id       TEXT PRIMARY KEY,
   crew_id       TEXT NOT NULL REFERENCES crew_member(crew_id),
   report_time   TEXT NOT NULL,
@@ -67,7 +67,7 @@ CREATE TABLE duty_history (
   segments      INTEGER NOT NULL
 );
 
-CREATE TABLE crew_assignment (
+CREATE TABLE IF NOT EXISTS crew_assignment (
   assignment_id       TEXT PRIMARY KEY,
   crew_id             TEXT NOT NULL REFERENCES crew_member(crew_id),
   flight_id           TEXT NOT NULL REFERENCES flight(flight_id),
@@ -79,10 +79,10 @@ CREATE TABLE crew_assignment (
   created_by          TEXT NOT NULL,
   created_at          TEXT NOT NULL
 );
-CREATE INDEX idx_crew_assignment_crew ON crew_assignment(crew_id, status);
-CREATE INDEX idx_crew_assignment_flight ON crew_assignment(flight_id, status);
+CREATE INDEX IF NOT EXISTS idx_crew_assignment_crew ON crew_assignment(crew_id, status);
+CREATE INDEX IF NOT EXISTS idx_crew_assignment_flight ON crew_assignment(flight_id, status);
 
-CREATE TABLE rest_check (
+CREATE TABLE IF NOT EXISTS rest_check (
   check_id            TEXT PRIMARY KEY,
   assignment_id       TEXT NOT NULL REFERENCES crew_assignment(assignment_id),
   result              TEXT NOT NULL CHECK (result IN ('PASS','FAIL')),
@@ -94,7 +94,7 @@ CREATE TABLE rest_check (
 );
 
 -- Passenger information and reservations ----------------------------------------------
-CREATE TABLE passenger (
+CREATE TABLE IF NOT EXISTS passenger (
   passenger_id              TEXT PRIMARY KEY,
   name                      TEXT NOT NULL,
   email                     TEXT NOT NULL,
@@ -103,21 +103,21 @@ CREATE TABLE passenger (
   notification_preferences  TEXT NOT NULL DEFAULT 'push,sms'
 );
 
-CREATE TABLE reservation (
+CREATE TABLE IF NOT EXISTS reservation (
   reservation_id     TEXT PRIMARY KEY,
   passenger_id       TEXT NOT NULL REFERENCES passenger(passenger_id),
   booking_reference  TEXT NOT NULL UNIQUE,
   status             TEXT NOT NULL CHECK (status IN ('ACTIVE','CANCELLED'))
 );
 
-CREATE TABLE reservation_flight (
+CREATE TABLE IF NOT EXISTS reservation_flight (
   reservation_id    TEXT NOT NULL REFERENCES reservation(reservation_id),
   flight_id         TEXT NOT NULL REFERENCES flight(flight_id),
   segment_sequence  INTEGER NOT NULL,
   PRIMARY KEY (reservation_id, segment_sequence)
 );
 
-CREATE TABLE rebooking (
+CREATE TABLE IF NOT EXISTS rebooking (
   request_id         TEXT PRIMARY KEY,
   reservation_id     TEXT NOT NULL REFERENCES reservation(reservation_id),
   old_flight_id      TEXT NOT NULL REFERENCES flight(flight_id),
@@ -132,10 +132,10 @@ CREATE TABLE rebooking (
   resolved_at        TEXT
 );
 -- One open rebooking request per reservation at a time (prevents double-clicks / duplicates).
-CREATE UNIQUE INDEX idx_rebooking_one_pending ON rebooking(reservation_id) WHERE status = 'PENDING';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_rebooking_one_pending ON rebooking(reservation_id) WHERE status = 'PENDING';
 
 -- Operational events and notifications -------------------------------------------------
-CREATE TABLE operations_event (
+CREATE TABLE IF NOT EXISTS operations_event (
   event_id     TEXT PRIMARY KEY,
   entity_type  TEXT NOT NULL,
   entity_id    TEXT NOT NULL,
@@ -147,16 +147,16 @@ CREATE TABLE operations_event (
   details      TEXT NOT NULL DEFAULT '{}',  -- JSON, no PII
   published    INTEGER NOT NULL DEFAULT 0   -- transactional outbox flag
 );
-CREATE INDEX idx_event_unpublished ON operations_event(published, recorded_at);
+CREATE INDEX IF NOT EXISTS idx_event_unpublished ON operations_event(published, recorded_at);
 
 -- Idempotent consumers: each service records which events it has already handled.
-CREATE TABLE processed_event (
+CREATE TABLE IF NOT EXISTS processed_event (
   consumer  TEXT NOT NULL,
   event_id  TEXT NOT NULL REFERENCES operations_event(event_id),
   PRIMARY KEY (consumer, event_id)
 );
 
-CREATE TABLE notification (
+CREATE TABLE IF NOT EXISTS notification (
   notification_id         TEXT PRIMARY KEY,
   passenger_id            TEXT REFERENCES passenger(passenger_id),
   crew_id                 TEXT REFERENCES crew_member(crew_id),
@@ -173,7 +173,7 @@ CREATE TABLE notification (
   CHECK ((passenger_id IS NULL) <> (crew_id IS NULL))
 );
 
-CREATE TABLE dead_letter (
+CREATE TABLE IF NOT EXISTS dead_letter (
   dead_letter_id  TEXT PRIMARY KEY,
   kind            TEXT NOT NULL,
   reference_id    TEXT NOT NULL,
@@ -182,7 +182,7 @@ CREATE TABLE dead_letter (
   resolved        INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE baggage_event (
+CREATE TABLE IF NOT EXISTS baggage_event (
   baggage_event_id  TEXT PRIMARY KEY,
   flight_id         TEXT NOT NULL REFERENCES flight(flight_id),
   event_type        TEXT NOT NULL,
@@ -190,7 +190,7 @@ CREATE TABLE baggage_event (
 );
 
 -- Decision support and manual override -------------------------------------------------
-CREATE TABLE recommendation (
+CREATE TABLE IF NOT EXISTS recommendation (
   recommendation_id  TEXT PRIMARY KEY,
   type               TEXT NOT NULL CHECK (type IN ('REROUTE','CREW_REPLACEMENT','GATE_REASSIGNMENT')),
   flight_id          TEXT NOT NULL REFERENCES flight(flight_id),
@@ -203,7 +203,7 @@ CREATE TABLE recommendation (
 );
 
 -- Audit records (codes only, never names or contact details) ---------------------------
-CREATE TABLE audit_log (
+CREATE TABLE IF NOT EXISTS audit_log (
   audit_id              TEXT PRIMARY KEY,
   actor_id              TEXT NOT NULL,
   action                TEXT NOT NULL,
@@ -217,7 +217,7 @@ CREATE TABLE audit_log (
 );
 
 -- Reporting sources (AR-02 to AR-04) ---------------------------------------------------
-CREATE TABLE passenger_feedback (
+CREATE TABLE IF NOT EXISTS passenger_feedback (
   feedback_id     TEXT PRIMARY KEY,
   reservation_id  TEXT NOT NULL REFERENCES reservation(reservation_id),
   survey_sent_at  TEXT NOT NULL,
@@ -226,7 +226,7 @@ CREATE TABLE passenger_feedback (
   source          TEXT NOT NULL
 );
 
-CREATE TABLE boarding_outcome (
+CREATE TABLE IF NOT EXISTS boarding_outcome (
   outcome_id    TEXT PRIMARY KEY,
   flight_id     TEXT NOT NULL REFERENCES flight(flight_id),
   passenger_id  TEXT NOT NULL REFERENCES passenger(passenger_id),
@@ -235,7 +235,7 @@ CREATE TABLE boarding_outcome (
   occurred_at   TEXT NOT NULL
 );
 
-CREATE TABLE disruption_cost (
+CREATE TABLE IF NOT EXISTS disruption_cost (
   cost_id            TEXT PRIMARY KEY,
   flight_id          TEXT NOT NULL REFERENCES flight(flight_id),
   amount             REAL NOT NULL,
@@ -248,13 +248,13 @@ CREATE TABLE disruption_cost (
 -- Miami hub edge node (local store) ----------------------------------------------------
 -- In production this lives on the on-site edge server. Here it is a separate set of
 -- tables that the cloud services cannot write to directly.
-CREATE TABLE edge_snapshot (
+CREATE TABLE IF NOT EXISTS edge_snapshot (
   snapshot_id  TEXT PRIMARY KEY,
   taken_at     TEXT NOT NULL,
   data         TEXT NOT NULL
 );
 
-CREATE TABLE edge_queue (
+CREATE TABLE IF NOT EXISTS edge_queue (
   queue_id      TEXT PRIMARY KEY,
   sequence      INTEGER NOT NULL,
   kind          TEXT NOT NULL CHECK (kind IN ('GATE_CHANGE','PROVISIONAL_CREW_ASSIGNMENT','OVERRIDE')),
@@ -264,4 +264,20 @@ CREATE TABLE edge_queue (
   queued_at     TEXT NOT NULL,
   status        TEXT NOT NULL CHECK (status IN ('QUEUED','APPLIED','CONFLICT','REJECTED')),
   result        TEXT
+);
+
+-- Sign-in accounts (Integration Architecture "How users connect"; NFR-SEC-02, NFR-SEC-04) ----
+-- Passwords are stored only as salted scrypt hashes.
+CREATE TABLE IF NOT EXISTS app_user (
+  user_id          TEXT PRIMARY KEY,
+  username         TEXT NOT NULL UNIQUE,
+  display_name     TEXT NOT NULL,
+  role             TEXT NOT NULL CHECK (role IN ('PASSENGER','CREW','GATE_AGENT','CREW_SCHEDULER','OPS_CONTROLLER','ADMIN')),
+  passenger_id     TEXT REFERENCES passenger(passenger_id),
+  crew_id          TEXT REFERENCES crew_member(crew_id),
+  password_salt    TEXT NOT NULL,
+  password_hash    TEXT NOT NULL,
+  mfa_required     INTEGER NOT NULL DEFAULT 0,
+  failed_attempts  INTEGER NOT NULL DEFAULT 0,
+  locked_until     TEXT
 );

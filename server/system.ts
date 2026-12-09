@@ -1,4 +1,4 @@
-import { openDatabase } from "./db/index.js";
+import { openDatabase, isEmpty } from "./db/index.js";
 import { seed } from "./db/seed.js";
 import { createSimClock, type Clock } from "./core.js";
 import { EventBus } from "./bus/eventBus.js";
@@ -15,10 +15,17 @@ import { AnalyticsService } from "./services/analytics.js";
 import { EdgeNode } from "./edge/edgeNode.js";
 
 /** Builds one complete SkyConnect system (used by the server and by every test). */
-export function createSystem(opts: { clock?: Clock; latencyMs?: number } = {}) {
-  const db = openDatabase();
-  seed(db);
+export function createSystem(opts: { clock?: Clock; latencyMs?: number; dbPath?: string } = {}) {
+  const dbPath = opts.dbPath ?? ":memory:";
+  const db = openDatabase(dbPath);
+  const fresh = isEmpty(db);
+  if (fresh) seed(db);
   const clock = opts.clock ?? createSimClock();
+  // When reopening saved data, continue the simulated clock from the last recorded event
+  if (!fresh && !opts.clock) {
+    const last = (db.prepare(`SELECT MAX(recorded_at) t FROM operations_event`).get() as any)?.t;
+    if (last && last > clock.now().toISOString()) clock.advance((new Date(last).getTime() - clock.now().getTime()) / 60000);
+  }
   const sims = createSimulators();
   if (opts.latencyMs !== undefined) { sims.sabre.latencyMs = opts.latencyMs; sims.sabre.slowMs = opts.latencyMs * 4; }
   const bus = new EventBus(db, clock);
@@ -41,7 +48,7 @@ export function createSystem(opts: { clock?: Clock; latencyMs?: number } = {}) {
   const edge = new EdgeNode(ctx, flightOps, crew);
   edge.refreshSnapshot();
 
-  return { db, clock, sims, bus, ctx, adapters, flightOps, disruption, crew, notification, rebooking, override, analytics, edge };
+  return { db, dbPath, fresh, clock, sims, bus, ctx, adapters, flightOps, disruption, crew, notification, rebooking, override, analytics, edge };
 }
 
 export type System = ReturnType<typeof createSystem>;
