@@ -56,13 +56,13 @@ export function login(db: DB, nowIso: string, p: { username: string; password: s
   const invalid = () => new AppError(401, "INVALID_CREDENTIALS", "Incorrect username or password");
   if (!row) throw invalid();
   if (row.locked_until && row.locked_until > nowIso)
-    throw new AppError(423, "ACCOUNT_LOCKED", `Too many failed attempts. Try again after ${LOCK_MINUTES} minutes or ask an administrator.`);
+    throw new AppError(423, "ACCOUNT_LOCKED", `This account is locked after too many failed sign-in attempts. Try again in ${Math.max(1, Math.ceil((new Date(row.locked_until).getTime() - new Date(nowIso).getTime()) / 60000))} minute(s) or ask an administrator.`);
   const attempt = Buffer.from(hashPassword(p.password, row.password_salt).hash, "hex");
   if (!timingSafeEqual(attempt, Buffer.from(row.password_hash, "hex"))) {
     const failed = row.failed_attempts + 1;
     const lock = failed >= MAX_FAILED ? new Date(new Date(nowIso).getTime() + LOCK_MINUTES * 60_000).toISOString() : null;
     db.prepare(`UPDATE app_user SET failed_attempts = ?, locked_until = ? WHERE user_id = ?`).run(lock ? 0 : failed, lock, row.user_id);
-    if (lock) throw new AppError(423, "ACCOUNT_LOCKED", `Too many failed attempts. The account is locked for ${LOCK_MINUTES} minutes.`);
+    if (lock) throw new AppError(423, "ACCOUNT_LOCKED", `This account is now locked for ${LOCK_MINUTES} minutes after ${MAX_FAILED} failed sign-in attempts.`);
     throw invalid();
   }
   if (row.mfa_required) {
